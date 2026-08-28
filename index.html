@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>시온이 시간표</title>
+  <style>
+    :root {
+      --bg: #f3f7fb;
+      --panel: rgba(255,255,255,0.94);
+      --panel-strong: #ffffff;
+      --ink: #112136;
+      --muted: #62728a;
+      --line: #d7e1ec;
+      --accent: #2e6df6;
+      --accent-soft: #e9f0ff;
+      --school: #2f6fed;
+      --lesson: #f08a24;
+      --lesson2: #00a67e;
+      --shadow: 0 18px 50px rgba(26, 51, 84, 0.12);
+      --radius-xl: 28px;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --hour-height: 84px;
+      --head-height: 64px;
+      /* 아래 3개는 스크립트가 실제 시간표 값으로 덮어쓴다 (08:40=520 ~ 17:00=1020) */
+      --timeline-start: 520;
+      --timeline-end: 1020;
+      --timeline-minutes: 500;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+      background:
+        radial-gradient(circle at top left, #ffffff 0%, #eef4ff 35%, transparent 68%),
+        linear-gradient(180deg, #f8fbff 0%, #eef3f8 100%);
+    }
+
+    .wrap {
+      width: min(1260px, calc(100% - 24px));
+      margin: 0 auto;
+      padding: 20px 0 40px;
+    }
+
+    .hero,
+    .panel,
+    .notes {
+      background: var(--panel);
+      border: 1px solid rgba(215, 225, 236, 0.96);
+      box-shadow: var(--shadow);
+      border-radius: var(--radius-xl);
+      backdrop-filter: blur(8px);
+    }
+
+    .hero {
+      padding: 24px;
+      margin-bottom: 18px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+    }
+
+    h1 {
+      margin: 14px 0 10px;
+      font-size: clamp(30px, 5vw, 50px);
+      line-height: 1.05;
+      letter-spacing: -0.035em;
+    }
+
+    .hero-copy {
+      margin: 0;
+      max-width: 760px;
+      color: var(--muted);
+      font-size: clamp(15px, 2.4vw, 18px);
+      line-height: 1.65;
+      text-wrap: pretty;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .stat {
+      background: var(--panel-strong);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      min-height: 110px;
+    }
+
+    .stat-label {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-size: clamp(22px, 4vw, 30px);
+      font-weight: 900;
+      letter-spacing: -0.04em;
+    }
+
+    .stat-sub {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .panel {
+      padding: 18px;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: clamp(22px, 3vw, 28px);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+    }
+
+    .panel-sub {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .legend {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 999px;
+      background: #f4f8fd;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      flex: 0 0 auto;
+    }
+
+    .timeline-shell {
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .timeline {
+      min-width: 980px;
+      display: grid;
+      grid-template-columns: 74px repeat(5, minmax(150px, 1fr));
+      align-items: start;
+      gap: 12px;
+    }
+
+    .time-col {
+      position: sticky;
+      left: 0;
+      z-index: 3;
+      background: linear-gradient(180deg, rgba(243,247,251,0.96), rgba(243,247,251,0.9));
+      border-radius: 18px;
+      /* 요일 헤더 높이만큼만 내린다. 그래야 눈금 0 = 트랙 상단 = 08:40 */
+      padding: var(--head-height) 0 16px;
+    }
+
+    .time-scale {
+      position: relative;
+      height: calc((var(--timeline-minutes) / 60) * var(--hour-height));
+    }
+
+    .hour-label {
+      position: absolute;
+      left: 0;
+      transform: translateY(-50%);
+      width: 100%;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      text-align: right;
+      padding-right: 12px;
+      letter-spacing: 0.02em;
+    }
+
+    .hour-label.major {
+      font-size: 12px;
+      font-weight: 900;
+      color: #42526a;
+    }
+
+    .hour-label.minor {
+      font-size: 10px;
+      font-weight: 700;
+      color: #9aa8bc;
+    }
+
+    .hour-label.edge {
+      color: var(--accent);
+      font-weight: 900;
+    }
+
+    .day-col {
+      min-width: 0;
+    }
+
+    .day-head {
+      height: var(--head-height);
+      padding: 10px 14px 12px;
+      border-bottom: 1px solid var(--line);
+      border-radius: 18px 18px 0 0;
+      background: linear-gradient(180deg, rgba(255,255,255,0.95), rgba(246,249,255,0.98));
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+
+    .day-name {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+    }
+
+    .day-sub {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .day-track {
+      position: relative;
+      height: calc((var(--timeline-minutes) / 60) * var(--hour-height));
+      border: 1px solid var(--line);
+      border-top: 0;
+      border-radius: 0 0 18px 18px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.96), rgba(250,252,255,0.98));
+      overflow: hidden;
+    }
+
+    /* 격자선은 실제 시각(정시/10분)에 맞춰 스크립트가 그린다 */
+    .grid-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: rgba(47, 111, 237, 0.11);
+      pointer-events: none;
+    }
+
+    .grid-line.major {
+      background: rgba(47, 111, 237, 0.26);
+    }
+
+    .event {
+      position: absolute;
+      z-index: 1;
+      left: 10px;
+      right: 10px;
+      border-radius: 16px;
+      padding: 10px 12px;
+      color: #fff;
+      box-shadow: 0 12px 24px rgba(17, 33, 54, 0.16);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      min-height: 44px;
+      overflow: hidden; /* 짧은 블록에서 글자가 밖으로 새지 않게 */
+    }
+
+    /* 50분 수업처럼 높이가 짧은 블록: 라벨을 줄여 내용이 항상 블록 안에 들어가게 */
+    .event.compact {
+      padding: 7px 10px;
+      border-radius: 13px;
+      justify-content: center;
+    }
+
+    .event.compact .event-type { display: none; }
+    .event.compact .event-title { font-size: 13px; margin: 0 0 2px; }
+    .event.compact .event-time { font-size: 11px; }
+    .event.compact .event-place { font-size: 11px; margin-top: 2px; }
+
+    .event.school { background: linear-gradient(180deg, #3a79ff, #245fdb); }
+    .event.lesson { background: linear-gradient(180deg, #f59c3d, #ea7e11); }
+    .event.lesson2 { background: linear-gradient(180deg, #10b08b, #008467); }
+
+    .event-type {
+      font-size: 11px;
+      font-weight: 800;
+      opacity: 0.92;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .event-title {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      margin: 4px 0 2px;
+    }
+
+    .event-time {
+      font-size: 12px;
+      font-weight: 700;
+      opacity: 0.95;
+    }
+
+    .event-place {
+      font-size: 12px;
+      font-weight: 700;
+      opacity: 0.88;
+      margin-top: auto; /* 긴 블록에서는 아래쪽에 붙는다 */
+      padding-top: 4px;
+    }
+
+    .notes {
+      margin-top: 18px;
+      padding: 18px;
+    }
+
+    .notes h3 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+
+    .notes ul {
+      margin: 0;
+      padding-left: 18px;
+      display: grid;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      padding-top: 12px;
+    }
+
+    @media (max-width: 980px) {
+      .stats { grid-template-columns: 1fr; }
+      .timeline { min-width: 900px; }
+    }
+
+    @media (max-width: 640px) {
+      .wrap { width: min(100%, calc(100% - 16px)); padding-top: 12px; }
+      .hero, .panel, .notes { border-radius: 22px; }
+      .hero { padding: 18px; }
+      .panel { padding: 14px; }
+      .panel-head { align-items: flex-start; flex-direction: column; }
+      .legend { justify-content: flex-start; }
+      .timeline { min-width: 760px; grid-template-columns: 58px repeat(5, minmax(126px, 1fr)); gap: 8px; --head-height: 58px; }
+      .day-head { padding: 9px 10px; }
+      .day-name { font-size: 18px; }
+      .hour-label { font-size: 11px; padding-right: 8px; }
+      .event { left: 6px; right: 6px; padding: 8px 9px; border-radius: 14px; }
+      .event-title { font-size: 13px; }
+      .event-time, .event-place, .event-type { font-size: 11px; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .hero, .panel, .notes { box-shadow: none; backdrop-filter: none; }
+      .timeline-shell { overflow: visible; }
+      .timeline { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <div class="eyebrow">학교 + 학원 일정</div>
+      <h1>시온이 주간 시간표</h1>
+      <p class="hero-copy">
+        세로 축을 10분 단위로 쪼갠 주간 보기입니다. 학교 시작 시각인 08:40이 맨 위 기준이 되도록 타임라인도 08:40부터 시작하게 맞췄습니다.
+      </p>
+      <div class="stats">
+        <article class="stat">
+          <div class="stat-label">공통 등원</div>
+          <div class="stat-value">08:40</div>
+          <div class="stat-sub">월 · 화 · 수 · 목 · 금 동일</div>
+        </article>
+        <article class="stat">
+          <div class="stat-label">가장 이른 하교</div>
+          <div class="stat-value">13:30</div>
+          <div class="stat-sub">월 · 화 · 수 · 금</div>
+        </article>
+        <article class="stat">
+          <div class="stat-label">추가 수업</div>
+          <div class="stat-value">월 · 화 · 수 · 금</div>
+          <div class="stat-sub">목요일은 현재 학교 일정만 반영</div>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">10분 단위 세로 타임라인</h2>
+          <p class="panel-sub">오전 8시 40분부터 오후 5시까지. 얇은 선은 10분, 굵은 선은 1시간 기준입니다.</p>
+        </div>
+        <div class="legend" aria-label="범례">
+          <div class="legend-item"><span class="legend-swatch" style="background: var(--school)"></span>학교</div>
+          <div class="legend-item"><span class="legend-swatch" style="background: var(--lesson)"></span>학원</div>
+          <div class="legend-item"><span class="legend-swatch" style="background: var(--lesson2)"></span>학원(이시티/광교 표기 포함)</div>
+        </div>
+      </div>
+      <div class="timeline-shell">
+        <div class="timeline" id="timeline"></div>
+      </div>
+    </section>
+
+    <section class="notes">
+      <h3>메모</h3>
+      <ul>
+        <li>월요일 국어 14:10, 작업 16:00 — 각 50분</li>
+        <li>화요일 수학 14:10, 체육(이시티) 16:00 — 각 50분</li>
+        <li>수요일 가베 14:00, 와이즈(이시티) 15:20 — 각 50분</li>
+        <li>금요일 자라다(광교) 15:10 — 50분</li>
+      </ul>
+    </section>
+
+    <div class="footer">Sion Weekly Schedule · single HTML · mobile-friendly</div>
+  </main>
+
+  <script>
+    // 타임라인 기준: 08:40 등교 ~ 17:00. 여기 값 하나만 바꾸면 눈금·격자·블록이 함께 움직인다.
+    const startMinute = 8 * 60 + 40;
+    const endMinute = 17 * 60;
+    const stepMinutes = 10;
+
+    const root = document.documentElement;
+    const hourHeight = parseFloat(getComputedStyle(root).getPropertyValue('--hour-height')) || 84;
+
+    root.style.setProperty('--timeline-start', String(startMinute));
+    root.style.setProperty('--timeline-end', String(endMinute));
+    root.style.setProperty('--timeline-minutes', String(endMinute - startMinute));
+
+    const schedule = [
+      {
+        name: '월요일',
+        short: 'Mon',
+        events: [
+          { type: 'school', label: '학교', title: '학교', start: '08:40', end: '13:30', place: '08:40 등교 · 13:30 하교' },
+          { type: 'lesson', label: '학원', title: '국어', start: '14:10', end: '15:00', place: '50분' },
+          { type: 'lesson2', label: '학원', title: '작업', start: '16:00', end: '16:50', place: '50분' }
+        ]
+      },
+      {
+        name: '화요일',
+        short: 'Tue',
+        events: [
+          { type: 'school', label: '학교', title: '학교', start: '08:40', end: '13:30', place: '08:40 등교 · 13:30 하교' },
+          { type: 'lesson', label: '학원', title: '수학', start: '14:10', end: '15:00', place: '50분' },
+          { type: 'lesson2', label: '학원', title: '체육', start: '16:00', end: '16:50', place: '이시티 · 50분' }
+        ]
+      },
+      {
+        name: '수요일',
+        short: 'Wed',
+        events: [
+          { type: 'school', label: '학교', title: '학교', start: '08:40', end: '13:30', place: '08:40 등교 · 13:30 하교' },
+          { type: 'lesson', label: '학원', title: '가베', start: '14:00', end: '14:50', place: '50분' },
+          { type: 'lesson2', label: '학원', title: '와이즈', start: '15:20', end: '16:10', place: '이시티 · 50분' }
+        ]
+      },
+      {
+        name: '목요일',
+        short: 'Thu',
+        events: [
+          { type: 'school', label: '학교', title: '학교', start: '08:40', end: '14:30', place: '08:40 등교 · 14:30 하교' }
+        ]
+      },
+      {
+        name: '금요일',
+        short: 'Fri',
+        events: [
+          { type: 'school', label: '학교', title: '학교', start: '08:40', end: '13:30', place: '08:40 등교 · 13:30 하교' },
+          { type: 'lesson2', label: '학원', title: '자라다', start: '15:10', end: '16:00', place: '광교 · 50분' }
+        ]
+      }
+    ];
+
+    const timeline = document.getElementById('timeline');
+
+    function toMinutes(hhmm) {
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function topFor(minutes) {
+      return ((minutes - startMinute) / 60) * hourHeight;
+    }
+
+    function heightFor(start, end) {
+      return ((end - start) / 60) * hourHeight;
+    }
+
+    function formatMinutes(minutes) {
+      return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    }
+
+    // 첫 정시(09:00)처럼 startMinute 이후 처음 오는 배수 시각
+    function firstTickAtOrAfter(minute, step) {
+      return Math.ceil(minute / step) * step;
+    }
+
+    function createTimeColumn() {
+      const col = document.createElement('div');
+      col.className = 'time-col';
+
+      const scale = document.createElement('div');
+      scale.className = 'time-scale';
+
+      for (let minute = startMinute; minute <= endMinute; minute += stepMinutes) {
+        const isEdge = minute === startMinute || minute === endMinute;
+        const isMajor = minute % 60 === 0;
+        const isHalf = minute % 30 === 0;
+        if (!isEdge && !isMajor && !isHalf) continue; // 10분 눈금은 선으로만, 글자는 30분 단위
+
+        const label = document.createElement('div');
+        label.className = `hour-label${isMajor ? ' major' : isHalf ? ' minor' : ''}${isEdge ? ' edge' : ''}`;
+        label.textContent = formatMinutes(minute);
+        label.style.top = `${topFor(minute)}px`;
+        scale.appendChild(label);
+      }
+
+      col.appendChild(scale);
+      return col;
+    }
+
+    function appendGridLines(track) {
+      const first = firstTickAtOrAfter(startMinute, stepMinutes);
+      for (let minute = first; minute <= endMinute; minute += stepMinutes) {
+        const line = document.createElement('div');
+        line.className = `grid-line${minute % 60 === 0 ? ' major' : ''}`;
+        line.style.top = `${topFor(minute)}px`;
+        track.appendChild(line);
+      }
+    }
+
+    function createDayColumn(day) {
+      const col = document.createElement('article');
+      col.className = 'day-col';
+
+      const head = document.createElement('header');
+      head.className = 'day-head';
+      head.innerHTML = `<h3 class="day-name">${day.name}</h3><p class="day-sub">${day.short}</p>`;
+      col.appendChild(head);
+
+      const track = document.createElement('div');
+      track.className = 'day-track';
+      appendGridLines(track);
+
+      day.events.forEach((event) => {
+        const start = toMinutes(event.start);
+        const end = toMinutes(event.end);
+        const height = Math.max(heightFor(start, end), 44);
+        const block = document.createElement('section');
+        block.className = `event ${event.type}${height < 92 ? ' compact' : ''}`;
+        block.style.top = `${topFor(start)}px`;
+        block.style.height = `${height}px`;
+        block.innerHTML = `
+          <div class="event-type">${event.label}</div>
+          <div class="event-title">${event.title}</div>
+          <div class="event-time">${event.start}–${event.end}</div>
+          <div class="event-place">${event.place}</div>
+        `;
+        track.appendChild(block);
+      });
+
+      col.appendChild(track);
+      return col;
+    }
+
+    timeline.appendChild(createTimeColumn());
+    schedule.forEach((day) => timeline.appendChild(createDayColumn(day)));
+  </script>
+</body>
+</html>
